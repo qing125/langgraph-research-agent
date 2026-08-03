@@ -31,6 +31,9 @@ load_dotenv()
 logging.basicConfig(level=logging.INFO, format='[%(name)s] %(message)s')
 logger = logging.getLogger(__name__)
 
+# --- Langfuse RAGAS 分数推送 ---
+from tracing.ragas_integration import push_ragas_scores_to_langfuse
+
 
 # ============================================================
 # RAGAS + DashScope 适配层
@@ -202,6 +205,14 @@ def run_evaluation():
         embeddings=embedding_model,
         raise_exceptions=False
     )
+
+    # --- Push RAGAS scores to Langfuse ---
+    try:
+        df = results.to_pandas()
+        pushed = push_ragas_scores_to_langfuse(df)
+        print(f"\n📡 RAGAS 分数已推送 {pushed} 个 score 到 Langfuse")
+    except Exception as e:
+        logger.warning(f"Langfuse score push failed: {e}")
 
     # 5. 输出结果
     print("\n" + "=" * 60)

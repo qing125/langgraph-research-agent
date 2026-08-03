@@ -30,6 +30,9 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import interrupt as langgraph_interrupt
 from tools.external_tools import web_search
+# --- Langfuse 追踪模块（按需加载，不可用时静默降级） ---
+from tracing.llm_tracer import TracedLLMClient
+from tracing.graph_tracing import compile_graph_with_tracing
 
 # --- 环境配置 ---
 load_dotenv()
@@ -257,7 +260,7 @@ STAGE1_TEMPLATE = [{"role": "system", "content": SYSTEM_PROMPT_STAGE1}]
 def stage1_router_node(state: ResearchAgentState) -> dict:
     logger.info(f"\n[Stage1-Router] 分析问题: {state['user_question'][:80]}")
 
-    client = LLMClient(API_KEY, BASE_URL, MODEL_NAME)
+    client = TracedLLMClient(API_KEY, BASE_URL, MODEL_NAME)
     messages = STAGE1_TEMPLATE[:]
     messages.append({"role": "user", "content": state['user_question']})
 
@@ -321,7 +324,7 @@ def stage2_router_node(state: ResearchAgentState) -> dict:
 
     logger.info(f"[Stage2-Router] KB结果: status={kb_status}, docs={doc_count}, ctx={context_len}")
 
-    client = LLMClient(API_KEY, BASE_URL, MODEL_NAME)
+    client = TracedLLMClient(API_KEY, BASE_URL, MODEL_NAME)
 
     prompt = f"""用户问题: {state['user_question']}
 
@@ -398,7 +401,7 @@ ANALYST_TEMPLATE = [{"role": "system", "content": SYSTEM_PROMPT_ANALYST}]
 def analyst_node(state: ResearchAgentState) -> dict:
     logger.info("\n[Analyst] 开始综合分析...")
 
-    client = LLMClient(API_KEY, BASE_URL, MODEL_NAME)
+    client = TracedLLMClient(API_KEY, BASE_URL, MODEL_NAME)
     messages = ANALYST_TEMPLATE[:]
 
     # 拼接信息
@@ -476,7 +479,7 @@ def human_approval_node(state: ResearchAgentState) -> dict:
 def revise_node(state: ResearchAgentState) -> dict:
     logger.info("\n[Revise] 根据反馈修改研报...")
 
-    client = LLMClient(API_KEY, BASE_URL, MODEL_NAME)
+    client = TracedLLMClient(API_KEY, BASE_URL, MODEL_NAME)
     messages = ANALYST_TEMPLATE[:]
     feedback = state["approval_decision"].get("feedback", "请改进研报质量")
 
@@ -593,7 +596,7 @@ builder.add_conditional_edges("human_approval", route_after_approval, {
 builder.add_edge("revise", "human_approval")
 
 checkpointer = MemorySaver()
-app = builder.compile(checkpointer=checkpointer)
+app = compile_graph_with_tracing(builder, checkpointer=checkpointer)
 
 
 # ============================================================
